@@ -36,11 +36,11 @@ warn_redundant_casts = true
 module = ["alma_api.domain.*", "alma_api.services.*", "alma_api.ports.*"]
 strict = true
 
-# asyncpg and arq ship no type information. Their absence is confined to the
-# adapters in infra/ and workers/ — it must never reach domain/ or services/,
-# which is exactly what the strict override above enforces.
+# asyncpg, arq and filetype ship no type information. Their absence is confined
+# to the adapters in infra/ and workers/ — it must never reach domain/ or
+# services/, which is exactly what the strict override above enforces.
 [[tool.mypy.overrides]]
-module = ["asyncpg.*", "arq.*"]
+module = ["asyncpg.*", "arq.*", "filetype.*"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

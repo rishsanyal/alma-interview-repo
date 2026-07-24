@@ -12,7 +12,14 @@
       "Bash(make lint *)",
       "Bash(make fmt *)",
       "Bash(xargs sed -i 's/\\\\bChecksumMismatch\\\\b/ChecksumMismatchError/g')",
-      "Bash(docker info *)"
+      "Bash(docker info *)",
+      "Bash(sed -i -E 's/\\(= Depends\\\\\\([A-Za-z_]+\\\\\\),\\)$/\\\\1  # noqa: B008/' apps/api/src/alma_api/api/v1/auth.py apps/api/src/alma_api/api/dependencies.py)",
+      "Bash(sed -i -E 's/\\(= Depends\\\\\\([A-Za-z_]+\\\\\\)\\\\\\)\\) \\(-> \\\\w+:\\)$/\\\\1  # noqa: B008 \\\\2/' apps/api/src/alma_api/api/v1/auth.py apps/api/src/alma_api/api/dependencies.py)",
+      "Bash(npm -v)",
+      "Bash(docker --version)",
+      "Bash(ps -o pid,etimes,cmd -p 471461,477754)",
+      "Bash(ps -o pid,etimes,cmd -p 471461)",
+      "Bash(kill -0 471461)"
     ]
   }
 }

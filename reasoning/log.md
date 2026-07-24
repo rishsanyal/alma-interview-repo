@@ -535,3 +535,47 @@ strict, tsc all clean. Chunk 3 is done.
   remaining chunks faster — not a reversal of the standing agreement, and the
   deferred integration/e2e coverage is still owed before those chunks can be
   called done.
+
+## 2026-07-23 — Chunk 4: résumé storage port (unit only)
+
+`ports/storage.py` (`Storage` Protocol, `StoredObject`, `FileTooLargeError`,
+`ObjectNotFoundError`, `InvalidFileTypeError`), plus three pure/in-memory
+pieces under `infra/storage/`: `content_sniff.detect_suffix` (magic-byte
+sniffing via the already-vendored `filetype` package, which reads a zip's
+central directory for `word/document.xml` itself — no hand-rolled zip
+parsing needed), `keys.generate_key`/`lead_directory_prefix` (fan-out by
+lead id, decision 0006), and `InMemoryStorage`. **20 unit tests.**
+
+`filetype` needed adding to `mypy`'s `ignore_missing_imports` override
+alongside `asyncpg`/`arq` (ships no type stubs) — same reasoning as those two,
+confined to `infra/`.
+
+**`LocalDiskStorage` is not built yet.** Per the chunk-4 working-mode change
+above, only what unit tests exercise gets written this pass; the real adapter
+(atomic rename, tmp-file cleanup on `FileTooLargeError`, concurrent-put
+safety) is disk-I/O behaviour that only an integration test can actually
+prove, so it is deferred with that suite rather than shipped untested. `docs/DESIGN.md`
+and decision `0006` already specify its shape; nothing here contradicts it.
+
+**Exit (partial, unit-only):** unit tests for content sniffing, key
+generation, and the in-memory adapter all green. Contract-suite parity against
+`LocalDiskStorage`, and the streaming/atomic-rename tests from the chunk 4
+integration row, are owed when integration tests resume.
+
+## 2026-07-23 — Chunk 5: email templates (unit only)
+
+`infra/email/templates.py`: `prospect_confirmation_email` and
+`attorney_notification_email`, each a real `EmailMessage` with a
+`text/plain` and a `text/html` alternative (decision 0005), built with two
+Jinja environments — `autoescape=True` for the HTML side, `False` for text —
+so the injection guard is structural rather than a per-field escape call
+someone could forget. **5 unit tests**, including one that asserts a hostile
+first name (`<script>...`) is escaped in the HTML part and left verbatim in
+the text part.
+
+**Deferred with integration tests, not built this pass:** the `EmailSender`
+port and its two adapters (`InMemoryEmailSender`, `FilesystemEmailSender`),
+the ARQ worker jobs, retry/backoff, the idempotency key, and the periodic
+queue-drain cron. The chunk-5 unit row was templates only; everything else in
+`docs/plan.md`'s chunk 5 is integration-level and owed later, same as chunk
+4's `LocalDiskStorage`.

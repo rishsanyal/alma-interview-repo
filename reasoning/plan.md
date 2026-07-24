@@ -1,6 +1,6 @@
 # Master Execution Plan
 
-**Status:** chunks 0–3 ✅ · chunk 4 next (résumé storage port) · **Last updated:** 2026-07-23 — unit-tests-only mode from chunk 4 onward (user-directed, see `reasoning/log.md`); integration/e2e deferred to a later pass
+**Status:** chunks 0–3 ✅ · chunk 4 unit-only 🟡 (`LocalDiskStorage` + tests owed) · chunk 5 unit-only 🟡 (`EmailSender`/worker + tests owed) · chunk 6 next · **Last updated:** 2026-07-23 — unit-tests-only mode from chunk 4 onward (user-directed, see `reasoning/log.md`); integration/e2e deferred to a later pass
 
 ---
 
