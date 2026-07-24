@@ -1,0 +1,114 @@
+name: alma
+
+# Five services. Nothing here exists only to be observed — earlier drafts had
+# MinIO and MailHog, and both were cut (decisions 0005, 0006).
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: ${JWT_SECRET}
+  UPLOAD_ROOT: /var/lib/alma/uploads
+  MAIL_ROOT: /var/lib/alma/mail
+  MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES}
+  EMAIL_TRANSPORT: ${EMAIL_TRANSPORT}
+  EMAIL_FROM: ${EMAIL_FROM}
+  LEAD_FALLBACK_EMAIL: ${LEAD_FALLBACK_EMAIL}
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: infra/api.Dockerfile
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports: ["${POSTGRES_PORT}:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["${REDIS_PORT}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: *api-build
+    command: uvicorn alma_api.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/src
+    environment: *api-env
+    ports: ["${API_PORT}:8000"]
+    volumes:
+      # Source is bind-mounted so the container path is also the dev path —
+      # we are not maintaining two ways to run things (decision 0001).
+      - ../apps/api:/app
+      - ../var/uploads:/var/lib/alma/uploads
+      - ../var/mail:/var/lib/alma/mail
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  worker:
+    build: *api-build
+    command: arq alma_api.workers.main.WorkerSettings
+    environment: *api-env
+    volumes:
+      - ../apps/api:/app
+      - ../var/uploads:/var/lib/alma/uploads
+      - ../var/mail:/var/lib/alma/mail
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+
+  web:
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+    command: npm run dev
+    environment:
+      # Server-side calls go container-to-container; the browser cannot resolve
+      # "api", so client-side calls need the host-published port.
+      API_INTERNAL_URL: http://api:8000
+      NEXT_PUBLIC_API_URL: http://localhost:${API_PORT}
+      WATCHPACK_POLLING: "true"
+    ports: ["${WEB_PORT}:3000"]
+    volumes:
+      - ../apps/web:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      api: {condition: service_healthy}
+
+  # Not part of the running system — only used by `make test-e2e`.
+  e2e:
+    build:
+      context: ..
+      dockerfile: infra/e2e.Dockerfile
+    environment:
+      WEB_URL: http://web:3000
+      API_URL: http://api:8000
+      MAIL_ROOT: /var/lib/alma/mail
+    volumes:
+      - ../e2e:/e2e
+      - /e2e/node_modules
+      - ../var/mail:/var/lib/alma/mail:ro
+    depends_on:
+      api: {condition: service_healthy}
+    profiles: ["test"]
+
+volumes:
+  pgdata:

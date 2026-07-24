@@ -1,0 +1,51 @@
+# Tool configuration only. Dependencies live in requirements*.txt so the Docker
+# layer cache works cleanly and we never need to install this package —
+# PYTHONPATH=/app/src resolves it from the bind mount.
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+# One event loop for the whole session, so session-scoped async fixtures (the
+# per-run test database) and the tests that use them share it.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-q --strict-markers"
+markers = [
+    "unit: no I/O, in-memory fakes only. The whole set must stay under ~2s.",
+    "integration: real Postgres and Redis. Requires the compose stack.",
+]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "A", "C4", "PT", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+
+# The layers that hold the business rules are held to a stricter standard than
+# the adapters around them (decision 0002).
+[[tool.mypy.overrides]]
+module = ["alma_api.domain.*", "alma_api.services.*", "alma_api.ports.*"]
+strict = true
+
+# asyncpg and arq ship no type information. Their absence is confined to the
+# adapters in infra/ and workers/ — it must never reach domain/ or services/,
+# which is exactly what the strict override above enforces.
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "arq.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["src/alma_api"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError"]

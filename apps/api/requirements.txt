@@ -1,0 +1,23 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.32,<1.0
+asyncpg>=0.30,<0.31
+arq>=0.26,<0.27
+redis>=5.0,<6.0
+pydantic>=2.10,<3.0
+pydantic-settings>=2.6,<3.0
+python-multipart>=0.0.19
+jinja2>=3.1,<4.0
+
+# Auth (decision 0003). bcrypt directly rather than passlib: passlib 1.7.4
+# probes bcrypt.__about__, which bcrypt 4.1+ removed, producing a spurious
+# warning on every hash. PyJWT rather than python-jose, which is effectively
+# unmaintained.
+bcrypt>=4.2,<5.0
+PyJWT>=2.10,<3.0
+
+# Content-type sniffing from magic bytes (decision 0006). Pure Python, so no
+# libmagic system dependency.
+filetype>=1.2,<2.0
+
+# Structured JSON logs with request-id propagation (chunk 10).
+structlog>=24.4,<25.0
