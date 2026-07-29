@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     lead_fallback_email: str = "intake@alma.example"
 
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # Deep links in attorney notification emails (decision 0009's /leads/[id]).
+    web_base_url: str = "http://localhost:3000"
 
     @model_validator(mode="after")
     def _reject_dev_secret_in_production(self) -> Settings:

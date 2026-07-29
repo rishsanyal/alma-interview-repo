@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from alma_api.api.v1 import auth, leads
+from alma_api.api.v1 import audit, auth, leads, leads_admin, users
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(auth.router)
 router.include_router(leads.router)
+router.include_router(leads_admin.router)
+router.include_router(users.router)
+router.include_router(audit.router)

@@ -579,3 +579,201 @@ the ARQ worker jobs, retry/backoff, the idempotency key, and the periodic
 queue-drain cron. The chunk-5 unit row was templates only; everything else in
 `docs/plan.md`'s chunk 5 is integration-level and owed later, same as chunk
 4's `LocalDiskStorage`.
+
+## 2026-07-23 — Chunks 5–9: MVP sprint, in parallel
+
+**Working-mode change (user-directed):** "unit tests only" was clarified to
+mean testing effort only — production code keeps getting built out fully, the
+goal is a working `make up` demo as fast as possible. From here, chunks were
+built by parallel background agents, each scoped to a non-overlapping file
+list to avoid collisions in this non-git working directory (no worktree
+isolation available). `ports/email.py` and `ports/storage.py` were created
+first, by the coordinating session, specifically so concurrent agents had a
+stable contract to build against without racing to create the same file.
+
+**Landed, each with its own unit suite (97 unit tests total across
+chunks 5–8's services/api layers, plus 30 in the web app):**
+- **Chunk 5 (email):** `infra/email/senders.py` (`InMemoryEmailSender`,
+  `FilesystemEmailSender`) and `workers/email_jobs.py` (two ARQ job
+  functions). `FilesystemEmailSender` writes real `.eml` files with an
+  idempotency-key dedup set, same pattern as `LocalDiskStorage`.
+- **Chunk 6 (public submission):** `services/submit_lead.py`
+  (`SubmitLeadService`) and `POST /api/v1/leads`. Storage write happens
+  before any DB transaction opens; the DB write + `assign_or_queue` share one
+  transaction (0010); emails are sent after commit, with a fallback address
+  when nobody could be assigned.
+  **Known gap, accepted for now:** `SubmitLeadService` calls
+  `EmailSender.send()` directly rather than enqueuing the chunk-5 ARQ jobs —
+  decision 0004's "async via worker" isn't actually wired end-to-end yet, so
+  a slow/failing transport currently *would* block the request. The worker
+  jobs exist and are unit-tested but nothing calls them. Flagged rather than
+  fixed, to keep the MVP push moving; revisit before this is called done.
+- **Chunk 7 (auth):** `services/auth.py` (bcrypt + JWT, access/refresh with a
+  `type` claim guarding against token type confusion), `ports/refresh_store.py`
+  + `InMemoryRefreshTokenStore`/`RedisRefreshTokenStore`, `api/dependencies.py`
+  (`get_current_user`, `require_permission`), `api/v1/auth.py` (login sets
+  httpOnly `access_token`/`refresh_token` cookies; refresh rotates and stores
+  the *hash* of the refresh token, never the token itself, in the store).
+- **Chunk 9 (frontend):** all six screens from decision 0009 — `/apply`,
+  `/apply/success`, `/login`, `/leads`, `/leads/[id]`, `/admin/users` — built
+  against the documented API contract with a shared `lib/api-client.ts`,
+  `StateBadge`, role-aware `NavBar`, and hand-rolled Tailwind primitives (no
+  Radix/RHF/Zod this pass, per the speed directive — a simplification from
+  0009's original plan, not a rejection of it). 30 vitest tests, clean
+  typecheck.
+
+**Wiring** (coordinating session, after all three chunk 5/6/7 agents
+landed): `main.py`'s lifespan now builds `app.state.storage`
+(`LocalDiskStorage`) and `app.state.email_sender` (`Filesystem`/`InMemory`
+per `Settings.email_transport`) alongside the existing DB/Redis connections;
+`api/v1/__init__.py` aggregates `auth` + `leads` under `/api/v1`;
+`workers/main.py` registers the two email jobs and builds `ctx["email_sender"]`
+in an `on_startup` hook. Added `Settings.web_base_url` (deep links in the
+attorney notification email) — the one `config.py` change this pass.
+
+**Full stack smoke-tested for real**, not just unit tests: `make up` brings
+up all five services healthy. A gap surfaced immediately — **nothing applied
+migrations to the dev database**; `make up` never had a migration step, only
+the test fixtures did. Fixed with a new `infra/migrate_cli.py` +
+`make migrate`, now called automatically from `make up`. After that: a real
+multipart `POST /api/v1/leads` returned 201, wrote both `.eml` files to
+`var/mail/`, and — since no attorney existed yet — correctly left the lead
+`PENDING`/unassigned and addressed the attorney email to the fallback
+address (0010's "no attorneys" path, exercised for real, not just in a
+test). A real attorney row + bcrypt hash inserted directly, then
+`POST /auth/login` → `GET /auth/me` round-tripped real cookies successfully.
+
+**Exit:** unit suite 97 (api) + 30 (web), all green, ruff/mypy/tsc clean.
+Chunks 5, 6, 7, 9 functionally complete for the MVP; chunk 8 (internal lead
++ user endpoints — list/detail/transition/assign/resume-download/delete,
+user management, audit) in progress next. Integration/e2e tests for
+everything built this sprint remain owed, per the working-mode change above.
+
+## 2026-07-23 — Chunk 8: internal lead + user endpoints, and a full live smoke test
+
+Built by one agent (the parallel batch was done; no collision risk left, so
+it registered its own router in `api/v1/__init__.py` directly rather than
+routing through the coordinating session). New: `ports/pagination.py`
+(opaque base64url cursor over `(created_at, id)`, `InvalidCursorError` → 400),
+`services/lead_admin.py`, `services/user_admin.py`, and three new routers
+(`leads_admin`, `users`, `audit`) — 12 new endpoints. `LeadRepository` and
+`UserRepository` both grew new methods (`list_leads`, `soft_delete`,
+`unassign_all_for_attorney`, `list_all_events`, `list_all`, `update`), added
+to the Protocol and **both** implementations together, keeping the fake
+honest per decision 0002.
+
+**One real bug, self-caught:** the agent's first draft named the paginated
+list method `list`, which shadows the builtin `list` type for every
+`list[...]` annotation declared later in the same class body — mypy failed
+with "Function ... is not valid as a type" across three files. Renamed to
+`list_leads()`. A useful reminder that Python method names share a namespace
+with builtins inside their own class scope.
+
+**Reassignment doesn't get its own repository method** — it reuses
+`LeadRepository.assign`, since decision 0010 has no separate `REASSIGNED`
+event type; reassignment is just another `ASSIGNED` event with
+`from_assignee_id` populated.
+
+**Known pre-existing flakiness, not fixed:** `test_tampered_signature_is_rejected`
+(chunk 7) fails intermittently (~1-in-6) — flipping the JWT's last base64url
+character sometimes only touches padding/don't-care bits, so the signature
+occasionally still validates by chance. Left alone since chunk 7's files were
+out of scope for this agent; worth a proper fix (flip a byte earlier in the
+signature, not the last character) before this is called done.
+
+### Full live smoke test, after wiring chunk 8 in
+
+Rebuilt `api`+`worker`, then drove the real running stack end to end with
+curl and direct `psql` checks — not just unit tests against fakes:
+- `GET /api/v1/leads` (attorney session) → the lead from the earlier chunk
+  6 smoke test, unassigned, as expected (no attorney existed at submission
+  time).
+- `GET /api/v1/leads/{id}` → full detail incl. the `SUBMITTED` event.
+- `PATCH /api/v1/leads/{id}/state` → `REACHED_OUT`, confirmed via a repeat
+  `GET`.
+- `GET /api/v1/leads/{id}/resume` → streamed back real PDF bytes
+  (`file` confirmed `PDF document, version 1.4`).
+- Inserted a real admin user (bcrypt hash generated via `services/auth.hash_password`
+  in the api container, inserted with raw SQL — there's no seed script yet,
+  a real gap for chunk 11's "clone and run in 5 minutes" bar).
+- `GET /api/v1/users`, `GET /api/v1/audit` as admin → both correct.
+- **Permission enforcement verified, not just asserted in a test:** the
+  attorney session hit `GET /api/v1/users` → real 403.
+- **Round-robin assignment verified live:** submitted a second lead after
+  the attorney existed → auto-assigned to them immediately (`assigned_to_id`
+  set in the DB), unlike the first lead.
+- **Deactivation queue-drain verified live:** `PATCH /api/v1/users/{id}`
+  `{"is_active": false}` on the attorney holding the second lead → the lead's
+  `assigned_to_id` went back to `NULL` in the same request (no other active
+  attorney existed to redistribute to, so it correctly stayed queued rather
+  than erroring — decision 0010's "zero active attorneys" case, hit for
+  real).
+- One real friction point: the access-token cookie expired mid-session
+  (15-minute TTL, real wall-clock time passed during the multi-minute agent
+  runs) and a stale-cookie request correctly came back 401 rather than
+  silently succeeding — re-login fixed it. Not a bug, just a note that manual
+  smoke-testing across a long session needs re-auth.
+
+**Exit:** 150 unit tests (up from 97), ruff/mypy strict clean, all 12 new
+routes present in the OpenAPI schema, and the golden path — submit → assign
+→ email → list → detail → transition → download → admin reassign/deactivate
+→ audit — verified against the real running stack end to end. The MVP is
+functionally complete for chunks 0–9. Chunks 10 (hardening: rate limiting,
+structured logging, graceful shutdown) and 11 (CI, coverage gates, seed
+script, README bootstrap) are not started.
+
+## 2026-07-23 — Closing the three known gaps
+
+### Email dispatch is now actually asynchronous (decision 0004, for real)
+
+`SubmitLeadService` called `EmailSender.send()` directly — functionally
+correct but not what `0004` decided, and it meant a slow/failing transport
+would have blocked the request despite the whole point of the worker
+process. Fixed by inserting a `JobQueue` port (`ports/job_queue.py`,
+`enqueue(job_name, /, **kwargs)`) between the service and the transport:
+`services/submit_lead.py` now enqueues `"send_prospect_confirmation"` /
+`"send_attorney_notification"` by name instead of importing `infra.email`
+directly — `services/` still imports no framework, `arq` stays confined to
+the new `infra/queue/arq_job_queue.py` adapter (`InMemoryJobQueue` is the
+fake half). `main.py`'s lifespan now opens a producer-side ARQ pool
+(`app.state.job_queue`, best-effort like the DB/Redis connections — a job
+queue that can't be reached degrades `POST /leads` to 503 rather than
+silently sending nothing) instead of building an `EmailSender` for the API
+process; the worker process was already building its own `EmailSender` in
+`_on_startup`, unchanged.
+
+Verified live, not just re-passing the updated unit tests: rebuilt
+`api`+`worker`, submitted a lead, and watched the worker's own log line
+consume both jobs off Redis (`→ send_prospect_confirmation(...)` /
+`→ send_attorney_notification(...)`) a few hundred ms after the API had
+already returned 201 — the request no longer waits on mail delivery.
+
+### The flaky JWT tampered-signature test
+
+`token[:-1] + "a"` flipped only the final base64url character of the
+signature. A 256-bit HMAC signature encodes to 43 base64url characters
+(258 bits), so the last character carries 2 unused padding bits — flipping
+only that character can, by chance, decode back to byte-identical signature
+bytes, making the "tampered" token accidentally still valid. Fixed by
+flipping a character in the *middle* of the signature instead, which is
+always a fully-meaningful 6-bit position. Reran the single test 20 times in
+a loop after the fix — 20/20 green (spot-check, not a proof, but the actual
+bug — an edge character, not a middle one — is gone by construction).
+
+### No seed script
+
+`infra/seed_cli.py` (`python -m alma_api.infra.seed_cli`, wired into a new
+`make seed`, itself called from `make up` after `make migrate`) creates two
+demo accounts — `admin@alma.example` / `attorney@alma.example`, both password
+`<role>-password` — idempotently (skips any email that already exists,
+verified by running it twice in a row). Replaces the by-hand `psql INSERT`
+used during the chunk 8 smoke test. `make up`'s output now prints both
+logins directly, which is most of chunk 11's "one-command bootstrap, both
+seeded accounts" bar met early.
+
+**Exit:** 150 unit tests still green, ruff/mypy strict clean, `make up` →
+`make migrate` → `make seed` → real login with a seeded account, all
+verified against the live stack. All three known gaps from the chunk-8
+status update are closed. Remaining, not started: chunk 10 (rate limiting,
+structured logging, graceful shutdown), chunk 11's CI workflow and coverage
+gates, and every integration/e2e test since chunk 4.

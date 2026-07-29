@@ -21,3 +21,18 @@ class UserRepository(Protocol):
         never an error; the caller queues the lead instead.
         """
         ...
+
+    async def list_all(self, tx: Transaction) -> list[User]:
+        """Every user, newest-created first. Staff-only (decision 0012) and
+        small by construction, so this never needs pagination.
+        """
+        ...
+
+    async def update(self, tx: Transaction, user: User, *, now: datetime) -> None:
+        """Overwrites the mutable fields of an existing row (`full_name`,
+        `role`, `is_active`, `last_assigned_at`) with the state already on
+        `user`, and stamps `updated_at = now`. `id` selects the row; `email`
+        and `hashed_password` are not touched here — nothing in this chunk
+        changes either.
+        """
+        ...

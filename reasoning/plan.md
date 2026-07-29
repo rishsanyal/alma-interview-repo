@@ -1,6 +1,6 @@
 # Master Execution Plan
 
-**Status:** chunks 0–3 ✅ · chunk 4 unit-only 🟡 (`LocalDiskStorage` + tests owed) · chunk 5 unit-only 🟡 (`EmailSender`/worker + tests owed) · chunk 6 next · **Last updated:** 2026-07-23 — unit-tests-only mode from chunk 4 onward (user-directed, see `reasoning/log.md`); integration/e2e deferred to a later pass
+**Status:** chunks 0–3 ✅ · chunks 4–9 functionally complete 🟡 (integration/e2e tests owed, see log) · chunks 10–11 not started · **Last updated:** 2026-07-23 — working mode from chunk 4 onward: build real code, unit tests only for now (user-directed, see `reasoning/log.md`); integration/e2e deferred to a later pass. **The MVP works end-to-end** — `make up` (now runs migrations and seeds two demo accounts automatically), then submit → assign → email (genuinely async via the ARQ worker) → list → detail → transition → download → admin reassign/deactivate → audit, all verified against the live stack, not just unit tests.
 
 ---
 

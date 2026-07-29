@@ -73,3 +73,19 @@ class PgUserRepository:
             now,
         )
         return row["id"] if row else None
+
+    async def list_all(self, tx: Transaction) -> list[User]:
+        rows = await tx.fetch("SELECT * FROM users ORDER BY created_at DESC, id DESC")
+        return [_row_to_user(r) for r in rows]
+
+    async def update(self, tx: Transaction, user: User, *, now: datetime) -> None:
+        await tx.execute(
+            "UPDATE users SET full_name = $1, role = $2, is_active = $3, "
+            "last_assigned_at = $4, updated_at = $5 WHERE id = $6",
+            str(user.full_name),
+            user.role.value,
+            user.is_active,
+            user.last_assigned_at,
+            now,
+            user.id,
+        )

@@ -19,7 +19,27 @@
       "Bash(docker --version)",
       "Bash(ps -o pid,etimes,cmd -p 471461,477754)",
       "Bash(ps -o pid,etimes,cmd -p 471461)",
-      "Bash(kill -0 471461)"
+      "Bash(kill -0 471461)",
+      "Bash(curl -s http://localhost:8000/health/ready)",
+      "Bash(make migrate *)",
+      "Read(//tmp/**)",
+      "Bash(printf '%%PDF-1.4\\\\n%%test resume content\\\\n')",
+      "Bash(curl -s -o /tmp/submit_resp.json -w 'HTTP %{http_code}\\\\n' -X POST http://localhost:8000/api/v1/leads -F first_name=Priya -F last_name=Prospect -F email=priya@example.com -F 'resume=@/tmp/resume.pdf;type=application/pdf')",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/apply)",
+      "Bash(curl -s -o /dev/null -w \"HTTP %{http_code}\\\\n\" http://localhost:3000/login)",
+      "Bash(echo \"EXIT: $?\")",
+      "Bash(python3 -)",
+      "Bash(curl -s -b /tmp/cookies.txt -o /tmp/detail_resp.json -w 'GET detail HTTP %{http_code}\\\\n' http://localhost:8000/api/v1/leads/ae69bd28-59d5-483a-bb36-f22d86f723d0)",
+      "Bash(curl -s -b /tmp/cookies.txt -o /tmp/state_resp.json -w 'PATCH state HTTP %{http_code}\\\\n' -X PATCH http://localhost:8000/api/v1/leads/ae69bd28-59d5-483a-bb36-f22d86f723d0/state -H 'Content-Type: application/json' -d '{\"state\":\"REACHED_OUT\"}')",
+      "Bash(curl -s -b /tmp/cookies.txt -o /tmp/resume.pdf -w 'GET resume HTTP %{http_code}\\\\n' http://localhost:8000/api/v1/leads/ae69bd28-59d5-483a-bb36-f22d86f723d0/resume)",
+      "Bash(curl -s -c /tmp/admin_cookies.txt -o /tmp/admin_login.json -w 'admin login HTTP %{http_code}\\\\n' -X POST http://localhost:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"admin@example.com\",\"password\":\"password123\"}')",
+      "Bash(curl -s -b /tmp/admin_cookies.txt -o /tmp/users_resp.json -w \"GET /users HTTP %{http_code}\\\\n\" http://localhost:8000/api/v1/users)",
+      "Bash(curl -s -b /tmp/admin_cookies.txt -o /tmp/audit_resp.json -w \"GET /audit HTTP %{http_code}\\\\n\" http://localhost:8000/api/v1/audit)",
+      "Bash(curl -s -b /tmp/cookies.txt -o /tmp/forbidden.json -w \"attorney GET /users HTTP %{http_code}\\\\n\" http://localhost:8000/api/v1/users)",
+      "Bash(curl -s -o /tmp/submit2.json -w 'HTTP %{http_code}\\\\n' -X POST http://localhost:8000/api/v1/leads -F first_name=Second -F last_name=Prospect -F email=second@example.com -F 'resume=@/tmp/resume.pdf;type=application/pdf')",
+      "Bash(curl -s -b /tmp/admin_cookies.txt -o /tmp/deactivate.json -w 'PATCH deactivate HTTP %{http_code}\\\\n' -X PATCH http://localhost:8000/api/v1/users/a574a284-f4fb-4658-b7e0-bec5886281d8 -H 'Content-Type: application/json' -d '{\"is_active\": false}')",
+      "Bash(curl -s -c /tmp/admin_cookies.txt -o /tmp/admin_login2.json -w 'admin re-login HTTP %{http_code}\\\\n' -X POST http://localhost:8000/api/v1/auth/login -H 'Content-Type: application/json' -d '{\"email\":\"admin@example.com\",\"password\":\"password123\"}')",
+      "Bash(curl -s -b /tmp/admin_cookies.txt -o /tmp/deactivate.json -w 'PATCH deactivate HTTP %{http_code}\\\\n' -X PATCH http://localhost:8000/api/v1/users/__TRACKED_VAR__ -H 'Content-Type: application/json' -d '{\"is_active\": false}')"
     ]
   }
 }

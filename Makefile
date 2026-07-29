@@ -16,10 +16,20 @@ env: .env ## Create .env from .env.example if missing
 
 up: env ## Start the whole stack
 	$(COMPOSE) up -d --build
+	$(MAKE) migrate
+	$(MAKE) seed
 	@echo ""
 	@echo "  web    http://localhost:$${WEB_PORT:-3000}"
 	@echo "  api    http://localhost:$${API_PORT:-8000}/docs"
 	@echo "  mail   ./var/mail  (emails are written here, never sent)"
+	@echo "  admin@alma.example / admin-password"
+	@echo "  attorney@alma.example / attorney-password"
+
+migrate: env ## Apply pending migrations to the running Postgres
+	$(COMPOSE) run --rm --no-deps -T api python -m alma_api.infra.migrate_cli
+
+seed: env ## Create the two demo accounts (idempotent)
+	$(COMPOSE) run --rm --no-deps -T api python -m alma_api.infra.seed_cli
 
 down: env ## Stop the stack (keeps volumes)
 	$(COMPOSE) down
